@@ -1,8 +1,10 @@
 import asyncio
+import ssl
 from datetime import datetime, timedelta
 from typing import Any
 from urllib.parse import quote, unquote
 
+import certifi
 import httpx
 from cachetools import TTLCache
 
@@ -47,10 +49,18 @@ class StopCarabinerosClient:
         timeout: float = settings.http_timeout_seconds,
     ) -> None:
         self.base_url = base_url.rstrip("/")
+        ssl_context = ssl.create_default_context(cafile=certifi.where())
+        transport_kwargs: dict[str, Any] = {"retries": 2, "verify": ssl_context}
+        if settings.force_ipv4 and not settings.proxy_url:
+            transport_kwargs["local_address"] = "0.0.0.0"
+        if settings.proxy_url:
+            transport_kwargs["proxy"] = settings.proxy_url
+
         self._client = httpx.AsyncClient(
             base_url=self.base_url,
-            timeout=httpx.Timeout(timeout),
+            timeout=httpx.Timeout(timeout, connect=10.0),
             follow_redirects=True,
+            transport=httpx.AsyncHTTPTransport(**transport_kwargs),
             headers={
                 "User-Agent": (
                     "Mozilla/5.0 (Windows NT 10.0; Win64; x64) "

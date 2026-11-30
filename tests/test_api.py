@@ -264,6 +264,7 @@ def test_vercel_entrypoint_lazy_client() -> None:
 
     vercel_cfg = json.loads(Path("vercel.json").read_text(encoding="utf-8"))
     assert "rewrites" not in vercel_cfg
+    assert vercel_cfg.get("regions") == ["gru1"]
     assert "app/main.py" in vercel_cfg.get("functions", {})
 
     if hasattr(vercel_app.state, "stop_client"):

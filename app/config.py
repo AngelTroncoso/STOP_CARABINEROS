@@ -17,6 +17,8 @@ class Settings(BaseSettings):
     cache_ttl_stats_seconds: int = 900      # 15 minutos
     cache_ttl_geo_seconds: int = 600        # 10 minutos
     cors_allow_origins: list[str] = ["*"]
+    force_ipv4: bool = True
+    proxy_url: str | None = None
 
     model_config = SettingsConfigDict(env_prefix="STOP_API_", env_file=".env", extra="ignore")
 
