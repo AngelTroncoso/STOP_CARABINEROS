@@ -58,7 +58,7 @@ class StopCarabinerosClient:
 
         self._client = httpx.AsyncClient(
             base_url=self.base_url,
-            timeout=httpx.Timeout(timeout, connect=10.0),
+            timeout=httpx.Timeout(timeout, connect=15.0),
             follow_redirects=True,
             transport=httpx.AsyncHTTPTransport(**transport_kwargs),
             headers={
@@ -67,8 +67,12 @@ class StopCarabinerosClient:
                     "AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36"
                 ),
                 "Accept": "application/json, text/plain, */*",
+                "Accept-Language": "es-CL,es;q=0.9,en;q=0.8",
+                "Accept-Encoding": "gzip, deflate, br",
+                "Connection": "keep-alive",
                 "X-Requested-With": "XMLHttpRequest",
                 "Referer": f"{self.base_url}/",
+                "Origin": self.base_url,
             },
         )
         self._xsrf_token: str | None = None

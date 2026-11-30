@@ -1,5 +1,6 @@
 from contextlib import asynccontextmanager
 
+import httpx
 from fastapi import FastAPI, Request
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import JSONResponse
@@ -64,6 +65,45 @@ async def root() -> dict[str, str]:
 @app.get("/health", tags=["Sistema"], summary="Estado del servicio")
 async def health() -> dict[str, str]:
     return {"status": "ok"}
+
+
+@app.get("/diagnostico", tags=["Sistema"], summary="Verifica conectividad con STOP desde el servidor")
+async def diagnostico() -> dict[str, str | int | None]:
+    """Comprueba si el servidor Vercel puede alcanzar stop.carabineros.cl (sin datos reales)."""
+    try:
+        async with httpx.AsyncClient(
+            timeout=httpx.Timeout(15.0, connect=10.0),
+            follow_redirects=True,
+            headers={
+                "User-Agent": (
+                    "Mozilla/5.0 (Windows NT 10.0; Win64; x64) "
+                    "AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36"
+                ),
+            },
+        ) as probe:
+            resp = await probe.get(settings.stop_base_url + "/", timeout=12.0)
+        return {
+            "stop_reachable": "si",
+            "http_status": resp.status_code,
+            "cookies_recibidas": ", ".join(resp.cookies.keys()) or "ninguna",
+            "mensaje": "Conectividad OK — los endpoints de datos deberían funcionar.",
+        }
+    except httpx.TimeoutException as exc:
+        return {
+            "stop_reachable": "no",
+            "http_status": None,
+            "error": "timeout",
+            "detalle": str(exc),
+            "mensaje": "stop.carabineros.cl no respondió a tiempo desde este datacenter.",
+        }
+    except httpx.HTTPError as exc:
+        return {
+            "stop_reachable": "no",
+            "http_status": None,
+            "error": "http_error",
+            "detalle": str(exc),
+            "mensaje": "Error de red al contactar stop.carabineros.cl.",
+        }
 
 
 app.include_router(catalogos.router)

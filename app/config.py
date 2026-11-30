@@ -12,7 +12,7 @@ class Settings(BaseSettings):
     )
     app_version: str = "1.0.0"
     stop_base_url: str = "https://stop.carabineros.cl"
-    http_timeout_seconds: float = 25.0
+    http_timeout_seconds: float = 50.0
     cache_ttl_catalogs_seconds: int = 3600  # 1 hora
     cache_ttl_stats_seconds: int = 900      # 15 minutos
     cache_ttl_geo_seconds: int = 600        # 10 minutos
