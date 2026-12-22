@@ -8,9 +8,10 @@ API REST pública construida con **Python** y **FastAPI** que expone de forma es
 - **Estadísticas delictuales**: eventos (casos policiales), detenidos, detenciones y umbrales históricos (5+ años), con resolución automática de nivel territorial (`nacional`, `zona_metropolitana`, `zona`, `prefectura`, `unidad`).
 - **Capas geográficas (GeoJSON)**: hexágonos de concentración delictual y factores de riesgo (situacionales, sociales, viales e incendios forestales) por *bounding box* (`EPSG:4326`).
 - **Sesión XSRF automática y caché TTL en memoria**: maneja automáticamente las cookies de sesión de Laravel (`XSRF-TOKEN`) y cachea respuestas para ofrecer baja latencia sin sobrecargar el portal de origen.
+- **Diagnóstico de conectividad (`/diagnostico`)**: comprueba conectividad real desde el servidor usando el mismo transporte configurado (directo o vía proxy), sin exponer credenciales.
 - **CORS habilitado** para consumo desde cualquier frontend o cliente público.
 
-## Instalación y ejecución
+## Instalación y ejecución local
 
 ```bash
 pip install -r requirements.txt
@@ -25,7 +26,9 @@ Documentación interactiva disponible en:
 
 | Método | Ruta | Descripción |
 | :--- | :--- | :--- |
+| `GET` | `/` | Información general de la API y enlaces útiles |
 | `GET` | `/health` | Estado del servicio |
+| `GET` | `/diagnostico` | Verifica conectividad real hacia `stop.carabineros.cl` |
 | `GET` | `/api/v1/semanas` | Semanas estadísticas disponibles |
 | `GET` | `/api/v1/zonas` | Zonas policiales |
 | `GET` | `/api/v1/prefecturas?zona=...` | Prefecturas de una zona |
@@ -52,7 +55,22 @@ curl "http://localhost:8000/api/v1/estadisticas/eventos?semana=SEMANA%2047&ano=2
 
 # Capa GeoJSON de hurtos en el centro de Santiago
 curl "http://localhost:8000/api/v1/mapa/delitos?bbox=-70.68,-33.47,-70.62,-33.43&delito=EVE_HURTO&zoom=13"
+
+# Capa GeoJSON de factores de riesgo
+curl "http://localhost:8000/api/v1/mapa/factores-riesgo?bbox=-70.68,-33.47,-70.62,-33.43&valor=SITUACIONAL"
 ```
+
+## Variables de entorno
+
+Copia [.env.example](.env.example) a `.env` si necesitas personalizar la configuración:
+
+| Variable | Descripción |
+| :--- | :--- |
+| `STOP_API_PROXY_URL` | Proxy HTTP/HTTPS/SOCKS5 opcional (ej. `http://usuario:clave@host:puerto`). Si se deja vacío o es inválido, `/`, `/health`, `/docs` y `/diagnostico` siguen funcionando sin tumbar la app. |
+| `STOP_API_HTTP_TIMEOUT_SECONDS` | Timeout HTTP hacia STOP (por defecto `50`). |
+| `STOP_API_FORCE_IPV4` | Fuerza salida IPv4 en conexión directa (por defecto `true`). |
+
+> **Nota:** `stop.carabineros.cl` puede bloquear o ignorar conexiones provenientes de IPs de datacenters cloud (como Vercel `iad1`/`gru1`). Los tokens de *Web Scraping API* (como `IPROYAL_WS_TOKEN`) **no** son compatibles porque los endpoints internos de STOP requieren HTTP `POST` con cookie/header `XSRF-TOKEN`.
 
 ## Pruebas
 
@@ -60,17 +78,21 @@ curl "http://localhost:8000/api/v1/mapa/delitos?bbox=-70.68,-33.47,-70.62,-33.43
 pytest -v
 ```
 
-## Despliegue y pruebas en Vercel (Python Runtime)
+## Despliegue
 
-El proyecto utiliza el entrypoint automático [app/main.py](app/main.py) (zero-config para FastAPI en Vercel) y la configuración de duración en [vercel.json](vercel.json):
+### Opción 1: Docker / VPS (recomendado si Vercel es bloqueado por STOP)
 
 ```bash
-# 1. Iniciar sesión en Vercel (si aún no estás autenticado)
+docker build -t stop-carabineros-api .
+docker run -d -p 8000:8000 --name stop-api stop-carabineros-api
+```
+
+### Opción 2: Vercel (Python Runtime)
+
+El proyecto utiliza el entrypoint automático [app/main.py](app/main.py) (zero-config para FastAPI en Vercel) y [vercel.json](vercel.json). Para consultar datos en vivo desde Vercel cuando `stop.carabineros.cl` bloquee la región cloud, configura `STOP_API_PROXY_URL` con un proxy HTTP/SOCKS5 real (por ejemplo residencial en Chile o un VPS propio con Squid).
+
+```bash
 vercel login
-
-# 2. Probar localmente simulando Vercel Functions
 vercel dev
-
-# 3. Desplegar a producción
 vercel --prod
 ```

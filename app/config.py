@@ -1,3 +1,4 @@
+from pydantic import field_validator
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
 
@@ -18,7 +19,19 @@ class Settings(BaseSettings):
     cache_ttl_geo_seconds: int = 600        # 10 minutos
     cors_allow_origins: list[str] = ["*"]
     force_ipv4: bool = True
+
+    # Proxy HTTP/HTTPS/SOCKS5 opcional (ej. http://usuario:clave@host:puerto)
+    # Variable de entorno: STOP_API_PROXY_URL
     proxy_url: str | None = None
+
+    @field_validator("proxy_url", mode="before")
+    @classmethod
+    def empty_str_to_none(cls, v: object) -> object:
+        """Normaliza strings vacíos o con solo espacios a None."""
+        if isinstance(v, str):
+            stripped = v.strip()
+            return stripped if stripped else None
+        return v
 
     model_config = SettingsConfigDict(env_prefix="STOP_API_", env_file=".env", extra="ignore")
 

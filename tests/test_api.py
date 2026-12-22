@@ -12,11 +12,21 @@ from app.models.schemas import (
     Unidad,
     Zona,
 )
-from app.services.stop_client import StopAPIError, StopCarabinerosClient
+from app.services.stop_client import StopAPIError, StopCarabinerosClient, _format_httpx_error
 
 
 class FakeStopClient:
     """Cliente simulado para pruebas deterministas de la API."""
+
+    async def check_connectivity(self) -> dict[str, str | int | None]:
+        return {
+            "stop_reachable": "si",
+            "modo_conexion": "directo",
+            "http_status": 200,
+            "cookies_recibidas": "XSRF-TOKEN, laravel-session",
+            "latencia_ms": 120,
+            "mensaje": "Conectividad OK — los endpoints de datos deberían funcionar.",
+        }
 
     async def get_semanas(self) -> list[Semana]:
         return [
@@ -135,6 +145,8 @@ def _get_client() -> TestClient:
 
 def test_root_docs_and_health() -> None:
     with TestClient(app) as client:
+        app.state.stop_client = FakeStopClient()
+
         r_root = client.get("/")
         assert r_root.status_code == 200
         root_json = r_root.json()
@@ -142,10 +154,15 @@ def test_root_docs_and_health() -> None:
         assert root_json["documentacion_redoc"] == "/redoc"
         assert root_json["openapi"] == "/openapi.json"
         assert root_json["health"] == "/health"
+        assert root_json["diagnostico"] == "/diagnostico"
 
         r_health = client.get("/health")
         assert r_health.status_code == 200
         assert r_health.json() == {"status": "ok"}
+
+        r_diag = client.get("/diagnostico")
+        assert r_diag.status_code == 200
+        assert r_diag.json()["stop_reachable"] == "si"
 
         r_docs = client.get("/docs")
         assert r_docs.status_code == 200
@@ -243,6 +260,71 @@ def test_mapa_endpoints_y_validacion_bbox() -> None:
     assert r_bad.status_code == 422
 
 
+def test_factores_riesgo_usa_query_param_valor_campo() -> None:
+    import asyncio
+
+    captured_paths: list[str] = []
+
+    class RecordingClient(StopCarabinerosClient):
+        async def _post_json(self, path: str):
+            captured_paths.append(path)
+            return {"type": "FeatureCollection", "bbox": [], "features": []}
+
+    stop_client = RecordingClient(proxy_url=None)
+    asyncio.run(
+        stop_client.get_mapa_factores_riesgo(
+            bbox="-70.68,-33.47,-70.62,-33.43",
+            campo="ctpi_tipo",
+            valor="INCENDIO FORESTAL",
+        )
+    )
+    asyncio.run(stop_client.close())
+
+    assert captured_paths == [
+        "/serviceCall3/-70.68,-33.47,-70.62,-33.43/ctpi_tipo?valorCampo=INCENDIO%20FORESTAL"
+    ]
+
+
+def test_proxy_invalido_no_tumba_app_y_no_expone_secreto() -> None:
+    secret_token = "super_secret_token_no_filtrar"
+    bad_client = StopCarabinerosClient(proxy_url=secret_token)
+    assert bad_client.modo_conexion == "proxy_invalido"
+
+    client = TestClient(app)
+    app.state.stop_client = bad_client
+
+    assert client.get("/").status_code == 200
+    assert client.get("/health").status_code == 200
+
+    r_diag = client.get("/diagnostico")
+    assert r_diag.status_code == 200
+    diag = r_diag.json()
+    assert diag["stop_reachable"] == "no"
+    assert diag["error"] == "proxy_invalido"
+    assert secret_token not in r_diag.text
+
+    r_sem = client.get("/api/v1/semanas")
+    assert r_sem.status_code == 503
+    assert r_sem.json()["error"] == "stop_upstream_error"
+    assert secret_token not in r_sem.text
+
+
+def test_proxy_vacio_usa_modo_directo_y_error_timeout_no_vacio() -> None:
+    import asyncio
+    import httpx
+    from app.config import Settings
+
+    s = Settings(proxy_url="   ")
+    assert s.proxy_url is None
+
+    c = StopCarabinerosClient(proxy_url="   ")
+    assert c.modo_conexion == "directo"
+    asyncio.run(c.close())
+
+    assert _format_httpx_error(httpx.ConnectTimeout("")) == "ConnectTimeout"
+    assert _format_httpx_error(httpx.ReadTimeout("timed out")) == "ReadTimeout: timed out"
+
+
 def test_upstream_error_handler() -> None:
     class ErrorClient(FakeStopClient):
         async def get_zonas(self) -> list[Zona]:
@@ -280,4 +362,3 @@ def test_vercel_entrypoint_lazy_client() -> None:
     req = Request(scope)
     lazy_client = get_stop_client(req)
     assert isinstance(lazy_client, StopCarabinerosClient)
-
