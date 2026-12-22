@@ -11,11 +11,16 @@ API REST pública construida con **Python** y **FastAPI** que expone de forma es
 - **Diagnóstico de conectividad (`/diagnostico`)**: comprueba conectividad real desde el servidor usando el mismo transporte configurado (directo o vía proxy), sin exponer credenciales.
 - **CORS habilitado** para consumo desde cualquier frontend o cliente público.
 
-## URL en producción (Google Cloud Run — Santiago, Chile)
+## URL pública en producción (Cloudflare Free + Cloud Run Santiago)
 
-- **API:** `https://stop-carabineros-api-253925950091.southamerica-west1.run.app`
-- **Swagger UI:** `https://stop-carabineros-api-253925950091.southamerica-west1.run.app/docs`
-- **Diagnóstico:** `https://stop-carabineros-api-253925950091.southamerica-west1.run.app/diagnostico`
+- **API pública recomendada (CDN + protección DDoS):** `https://stop-carabineros-api.angelgabrieltroncoso2019.workers.dev`
+- **Swagger UI:** `https://stop-carabineros-api.angelgabrieltroncoso2019.workers.dev/docs`
+- **ReDoc:** `https://stop-carabineros-api.angelgabrieltroncoso2019.workers.dev/redoc`
+- **Diagnóstico:** `https://stop-carabineros-api.angelgabrieltroncoso2019.workers.dev/diagnostico`
+
+El borde gratuito de Cloudflare ([cloudflare/worker.js](cloudflare/worker.js)) cachea las respuestas `GET` según los headers `Cache-Control` (`s-maxage`) de FastAPI, normaliza el orden de los query params y responde `OPTIONS`/`405` sin consumir Cloud Run.
+
+*(Origen interno en Google Cloud Run `southamerica-west1`, Santiago de Chile: `https://stop-carabineros-api-253925950091.southamerica-west1.run.app`.)*
 
 ## Instalación y ejecución local
 

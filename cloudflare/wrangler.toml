@@ -1,0 +1,7 @@
+name = "stop-carabineros-api"
+main = "worker.js"
+compatibility_date = "2026-12-01"
+workers_dev = true
+
+[vars]
+ORIGIN_URL = "https://stop-carabineros-api-253925950091.southamerica-west1.run.app"
