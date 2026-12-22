@@ -337,6 +337,50 @@ def test_upstream_error_handler() -> None:
     assert r.json()["error"] == "stop_upstream_error"
 
 
+def test_cache_control_y_rate_limiting() -> None:
+    from app.main import _SlidingWindowRateLimiter
+
+    client = _get_client()
+    original_limiter = app.state.rate_limiter
+    app.state.rate_limiter = _SlidingWindowRateLimiter(per_ip_limit=2, global_limit=5)
+    try:
+        r_health = client.get("/health")
+        assert r_health.status_code == 200
+        assert r_health.headers["cache-control"] == "no-store"
+
+        r1 = client.get("/api/v1/semanas", headers={"X-Forwarded-For": "198.51.100.10"})
+        assert r1.status_code == 200
+        assert "public" in r1.headers["cache-control"]
+        assert "s-maxage=3600" in r1.headers["cache-control"]
+        assert r1.headers["x-ratelimit-remaining"] == "1"
+
+        r2 = client.get(
+            "/api/v1/estadisticas/eventos",
+            params={"semana": "SEMANA 47", "ano": 2026},
+            headers={"X-Forwarded-For": "198.51.100.10"},
+        )
+        assert r2.status_code == 200
+        assert "s-maxage=900" in r2.headers["cache-control"]
+        assert r2.headers["x-ratelimit-remaining"] == "0"
+
+        r3 = client.get("/api/v1/zonas", headers={"X-Forwarded-For": "198.51.100.10"})
+        assert r3.status_code == 429
+        assert r3.json()["error"] == "rate_limit_exceeded"
+        assert "retry-after" in r3.headers
+        assert r3.headers["cache-control"] == "no-store"
+
+        # Otra IP distinta sigue pasando sin afectar
+        r_other = client.get(
+            "/api/v1/mapa/delitos",
+            params={"bbox": "-70.68,-33.47,-70.62,-33.43"},
+            headers={"X-Forwarded-For": "203.0.113.20"},
+        )
+        assert r_other.status_code == 200
+        assert "s-maxage=600" in r_other.headers["cache-control"]
+    finally:
+        app.state.rate_limiter = original_limiter
+
+
 def test_vercel_entrypoint_lazy_client() -> None:
     import json
     from pathlib import Path

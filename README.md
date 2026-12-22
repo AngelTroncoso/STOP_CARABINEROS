@@ -11,6 +11,12 @@ API REST pública construida con **Python** y **FastAPI** que expone de forma es
 - **Diagnóstico de conectividad (`/diagnostico`)**: comprueba conectividad real desde el servidor usando el mismo transporte configurado (directo o vía proxy), sin exponer credenciales.
 - **CORS habilitado** para consumo desde cualquier frontend o cliente público.
 
+## URL en producción (Google Cloud Run — Santiago, Chile)
+
+- **API:** `https://stop-carabineros-api-253925950091.southamerica-west1.run.app`
+- **Swagger UI:** `https://stop-carabineros-api-253925950091.southamerica-west1.run.app/docs`
+- **Diagnóstico:** `https://stop-carabineros-api-253925950091.southamerica-west1.run.app/diagnostico`
+
 ## Instalación y ejecución local
 
 ```bash
@@ -69,6 +75,9 @@ Copia [.env.example](.env.example) a `.env` si necesitas personalizar la configu
 | `STOP_API_PROXY_URL` | Proxy HTTP/HTTPS/SOCKS5 opcional (ej. `http://usuario:clave@host:puerto`). Si se deja vacío o es inválido, `/`, `/health`, `/docs` y `/diagnostico` siguen funcionando sin tumbar la app. |
 | `STOP_API_HTTP_TIMEOUT_SECONDS` | Timeout HTTP hacia STOP (por defecto `50`). |
 | `STOP_API_FORCE_IPV4` | Fuerza salida IPv4 en conexión directa (por defecto `true`). |
+| `STOP_API_RATE_LIMIT_ENABLED` | Habilita protección anti-abuso en memoria (por defecto `true`). |
+| `STOP_API_RATE_LIMIT_PER_MINUTE` | Máximo de requests/minuto por IP (por defecto `60`). |
+| `STOP_API_RATE_LIMIT_GLOBAL_PER_MINUTE` | Tope global de requests/minuto por instancia (por defecto `300`). |
 
 > **Nota:** `stop.carabineros.cl` puede bloquear o ignorar conexiones provenientes de IPs de datacenters cloud (como Vercel `iad1`/`gru1`). Los tokens de *Web Scraping API* (como `IPROYAL_WS_TOKEN`) **no** son compatibles porque los endpoints internos de STOP requieren HTTP `POST` con cookie/header `XSRF-TOKEN`.
 
@@ -80,12 +89,14 @@ pytest -v
 
 ## Despliegue
 
-### Opción 1: Docker / VPS (recomendado si Vercel es bloqueado por STOP)
+### Opción 1: Docker / Cloud Run / VPS (recomendado)
 
 ```bash
 docker build -t stop-carabineros-api .
 docker run -d -p 8000:8000 --name stop-api stop-carabineros-api
 ```
+
+En Google Cloud Run (`southamerica-west1`, Santiago de Chile), la API se conecta directamente a `stop.carabineros.cl` sin proxy y con `--min-instances=0 --max-instances=1`. Los headers `Cache-Control` (`public, s-maxage=...`) permiten poner **Cloudflare** (plan Free) delante para caché CDN y protección DDoS, manteniendo el costo prácticamente en $0.
 
 ### Opción 2: Vercel (Python Runtime)
 

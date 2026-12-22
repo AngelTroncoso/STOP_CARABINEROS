@@ -20,6 +20,11 @@ class Settings(BaseSettings):
     cors_allow_origins: list[str] = ["*"]
     force_ipv4: bool = True
 
+    # Protección de costos y abuso (rate limit en memoria por ventana de 60s)
+    rate_limit_enabled: bool = True
+    rate_limit_per_minute: int = 60
+    rate_limit_global_per_minute: int = 300
+
     # Proxy HTTP/HTTPS/SOCKS5 opcional (ej. http://usuario:clave@host:puerto)
     # Variable de entorno: STOP_API_PROXY_URL
     proxy_url: str | None = None
